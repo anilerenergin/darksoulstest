@@ -7,6 +7,7 @@ import pymem.process
 from pymem.exception import ProcessNotFound
 import tkinter as tk
 from tkinter import scrolledtext
+from tkinter import ttk
 import threading
 
 # --- Constants & AOBs ---
@@ -15,10 +16,26 @@ BKH_CATEGORY = 0
 BK_DEATH_FLAG = 11200816
 
 # Regex patterns for pymem
-BASE_PTR_AOB = b"\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
-ITEM_ADDR_AOB = b"\x48\x89\x5C\x24\x18\x89\x54\x24\x10\x55\x56\x57\x41\x54\x41\x55\x41\x56\x41\x57\x48\x8D\x6C\x24\xF9"
-INVENTORY_DATA_AOB = b"\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
-FLAGS_AOB = b"\x48\x8B\x0D....\x99\x33\xC2\x45\x33\xC0\x2B\xC2\x8D\x50\xF6"
+BASE_PTR_AOB = b"(?s)\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
+ITEM_ADDR_AOB = b"(?s)\x48\x89\x5C\x24\x18\x89\x54\x24\x10\x55\x56\x57\x41\x54\x41\x55\x41\x56\x41\x57\x48\x8D\x6C\x24."
+INVENTORY_DATA_AOB = b"(?s)\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
+FLAGS_AOB = b"(?s)\x48\x8B\x0D....\x99\x33\xC2\x45\x33\xC0\x2B\xC2\x8D\x50\xF6"
+
+KEY_MAP = {
+    "F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, 
+    "F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78, "F10": 0x79, 
+    "F11": 0x7A, "F12": 0x7B,
+    "Numpad 0": 0x60, "Numpad 1": 0x61, "Numpad 2": 0x62, "Numpad 3": 0x63,
+    "Numpad 4": 0x64, "Numpad 5": 0x65, "Numpad 6": 0x66, "Numpad 7": 0x67,
+    "Numpad 8": 0x68, "Numpad 9": 0x69,
+    "1": 0x31, "2": 0x32, "3": 0x33, "4": 0x34, "5": 0x35,
+    "6": 0x36, "7": 0x37, "8": 0x38, "9": 0x39, "0": 0x30,
+    "A": 0x41, "B": 0x42, "C": 0x43, "D": 0x44, "E": 0x45, "F": 0x46,
+    "G": 0x47, "H": 0x48, "I": 0x49, "J": 0x4A, "K": 0x4B, "L": 0x4C,
+    "M": 0x4D, "N": 0x4E, "O": 0x4F, "P": 0x50, "Q": 0x51, "R": 0x52,
+    "S": 0x53, "T": 0x54, "U": 0x55, "V": 0x56, "W": 0x57, "X": 0x58,
+    "Y": 0x59, "Z": 0x5A
+}
 
 # Assembly Payload (86 bytes)
 PAYLOAD_HEX = (
@@ -128,7 +145,7 @@ class BkhApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Dark Souls Remastered - BKH Dropper")
-        self.geometry("450x350")
+        self.geometry("450x420")
         self.resizable(False, False)
         
         # UI Elements
@@ -136,6 +153,14 @@ class BkhApp(tk.Tk):
         self.status_label = tk.Label(self, textvariable=self.status_var, font=("Helvetica", 12, "bold"))
         self.status_label.pack(pady=10)
         
+        # Hotkey Selection
+        hotkey_frame = tk.Frame(self)
+        hotkey_frame.pack(pady=5)
+        tk.Label(hotkey_frame, text="Manual Drop Hotkey:", font=("Helvetica", 10)).pack(side=tk.LEFT)
+        self.hotkey_var = tk.StringVar(value="F5")
+        self.hotkey_dropdown = ttk.Combobox(hotkey_frame, textvariable=self.hotkey_var, values=list(KEY_MAP.keys()), state="readonly", width=10)
+        self.hotkey_dropdown.pack(side=tk.LEFT, padx=5)
+
         self.log_area = scrolledtext.ScrolledText(self, state='disabled', width=50, height=12, font=("Consolas", 9))
         self.log_area.pack(pady=10)
         
@@ -202,23 +227,28 @@ class BkhApp(tk.Tk):
             flags_base = get_relative_address(pm, module, FLAGS_AOB, 3, 7)
             
             if not all([base_ptr, item_addr, inventory_base, flags_base]):
-                self.log("Failed to find one or more signatures. Game version mismatch?")
+                self.log("Failed to find one or more signatures.")
+                if not base_ptr: self.log("- Base Pointer missing")
+                if not item_addr: self.log("- Item Address missing")
+                if not inventory_base: self.log("- Inventory Base missing")
+                if not flags_base: self.log("- Flags Base missing")
+                self.log("Game version mismatch? Try running as Admin.")
                 self.status_var.set("Status: Error")
                 self.stop_dropper()
                 return
                 
             self.log("All signatures found successfully.")
-            self.log("Press F5 to manually drop BKH. Auto-drop is ACTIVE.")
+            self.log("Auto-drop is ACTIVE.")
             self.status_var.set("Status: Active")
             
-            VK_F5 = 0x74
             bk_death_processed = False
             
             while self.running:
                 try:
                     # 1. Check Hotkey
-                    if ctypes.windll.user32.GetAsyncKeyState(VK_F5) & 0x8000:
-                        self.log("F5 pressed! Injecting BKH...")
+                    vk_code = KEY_MAP.get(self.hotkey_var.get(), 0x74)
+                    if ctypes.windll.user32.GetAsyncKeyState(vk_code) & 0x8000:
+                        self.log(f"{self.hotkey_var.get()} pressed! Injecting BKH...")
                         drop_bkh(pm, base_ptr, item_addr)
                         time.sleep(0.5)
                         
