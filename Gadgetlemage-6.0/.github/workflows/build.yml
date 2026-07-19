@@ -1,0 +1,31 @@
+name: Build Gadgetlemage
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup MSBuild
+      uses: microsoft/setup-msbuild@v1.3
+
+    - name: Setup NuGet
+      uses: NuGet/setup-nuget@v1.1.1
+
+    - name: Restore NuGet Packages
+      run: nuget restore Gadgetlemage.sln
+
+    - name: Build Solution
+      run: msbuild Gadgetlemage.sln /p:Configuration=Release /p:Platform="Any CPU"
+
+    - name: Upload Build Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: Gadgetlemage-Executable
+        path: Gadgetlemage/bin/Release/
