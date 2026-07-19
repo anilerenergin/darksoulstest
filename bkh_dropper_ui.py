@@ -9,17 +9,27 @@ import tkinter as tk
 from tkinter import scrolledtext
 from tkinter import ttk
 import threading
+import re
 
 # --- Constants & AOBs ---
 BKH_ID = 1105000
 BKH_CATEGORY = 0
 BK_DEATH_FLAG = 11200816
 
+def aob_to_regex(aob_str):
+    parts = []
+    for token in aob_str.split():
+        if token == "?" or token == "??":
+            parts.append(b".")
+        else:
+            parts.append(re.escape(bytes([int(token, 16)])))
+    return b"(?s)" + b"".join(parts)
+
 # Regex patterns for pymem
-BASE_PTR_AOB = b"(?s)\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
-ITEM_ADDR_AOB = b"(?s)\x48\x89\x5C\x24\x18\x89\x54\x24\x10\x55\x56\x57\x41\x54\x41\x55\x41\x56\x41\x57\x48\x8D\x6C\x24."
-INVENTORY_DATA_AOB = b"(?s)\x48\x8B\x05....\x48\x85\xC0..\xF3\x0F\x58\x80\xAC\x00\x00\x00"
-FLAGS_AOB = b"(?s)\x48\x8B\x0D....\x99\x33\xC2\x45\x33\xC0\x2B\xC2\x8D\x50\xF6"
+BASE_PTR_AOB = aob_to_regex("48 8B 05 ? ? ? ? 48 85 C0 ? ? F3 0F 58 80 AC 00 00 00")
+ITEM_ADDR_AOB = aob_to_regex("48 89 5C 24 18 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ?")
+INVENTORY_DATA_AOB = aob_to_regex("48 8B 05 ? ? ? ? 48 85 C0 ? ? F3 0F 58 80 AC 00 00 00")
+FLAGS_AOB = aob_to_regex("48 8B 0D ? ? ? ? 99 33 C2 45 33 C0 2B C2 8D 50 F6")
 
 KEY_MAP = {
     "F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, 
